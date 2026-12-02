@@ -146,7 +146,7 @@ LiveCutEditor::LiveCutEditor (LiveCutAudioProcessor& p)
     helpButton.onClick = [this] { applyHints(); };
     addAndMakeVisible (helpButton);
 
-    aboutButton.setTooltip ("About Livecut");
+    aboutButton.setTooltip ("About Pimp my Cut");
     aboutButton.onClick = [this] { aboutOverlay.show(); };
     addAndMakeVisible (aboutButton);
 
@@ -244,15 +244,12 @@ void LiveCutEditor::paint (juce::Graphics& g)
     g.fillRect (getLocalBounds());
 
     auto title = titleArea;
-    g.setColour (Colors::text);
-    g.setFont (juce::Font (juce::FontOptions (27.f, juce::Font::bold)));
-    auto titleWidth =
-        juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), "LIVECUT");
-    g.drawText ("LIVECUT", title.removeFromLeft (titleWidth + 4),
-                juce::Justification::centredLeft, false);
-    title.removeFromLeft (8);
     g.setColour (Colors::accent);
-    g.fillEllipse (title.removeFromLeft (8).withSizeKeepingCentre (7, 7).toFloat());
+    g.setFont (juce::Font (juce::FontOptions (22.f, juce::Font::bold)));
+    auto titleWidth =
+        juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), "PIMP MY CUT");
+    g.drawText ("PIMP MY CUT", title.removeFromLeft (titleWidth + 4),
+                juce::Justification::centredLeft, false);
 
     auto led = ledArea.toFloat();
     g.setColour (Colors::knobTrack);
