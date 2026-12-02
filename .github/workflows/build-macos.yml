@@ -1,4 +1,4 @@
-name: Build Pimp my Cut for macOS
+name: Build Pimp my Cut for macOS (Intel universal)
 
 on:
   push:
