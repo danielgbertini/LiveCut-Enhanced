@@ -1,0 +1,38 @@
+name: Build Pimp my Cut for macOS
+
+on:
+  push:
+    branches:
+      - main
+      - "pimp-my-cut/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - name: Check out Pimp my Cut
+        uses: actions/checkout@v4
+
+      - name: Get JUCE 8.0.10
+        run: git clone --depth 1 --branch 8.0.10 https://github.com/juce-framework/JUCE.git vendor/JUCE
+
+      - name: Configure universal build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build VST3
+        run: cmake --build build --config Release --target PimpMyCut_VST3 --parallel 3
+
+      - name: Package plugin
+        run: ditto -c -k --sequesterRsrc --keepParent "build/PimpMyCut_artefacts/Release/VST3/Pimp my Cut.vst3" "Pimp-my-Cut-macOS-Universal.zip"
+
+      - name: Upload VST3 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pimp-my-Cut-macOS-Universal
+          path: Pimp-my-Cut-macOS-Universal.zip
+          if-no-files-found: error
+          retention-days: 14
