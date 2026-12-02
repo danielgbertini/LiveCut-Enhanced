@@ -243,6 +243,24 @@ void LiveCutEditor::paint (juce::Graphics& g)
     g.setGradientFill (glow);
     g.fillRect (getLocalBounds());
 
+    // Fine neon frame and four star points carry the new psychedelic identity
+    // without crowding the controls.
+    auto frame = getLocalBounds().toFloat().reduced (4.5f);
+    g.setColour (Colors::accentProc.withAlpha (0.72f));
+    g.drawRoundedRectangle (frame, 10.f, 1.f);
+
+    auto drawSparkle = [&g] (float x, float y, juce::Colour colour)
+    {
+        g.setColour (colour.withAlpha (0.82f));
+        g.drawLine (x - 3.f, y, x + 3.f, y, 1.f);
+        g.drawLine (x, y - 3.f, x, y + 3.f, 1.f);
+        g.fillEllipse (x - 1.f, y - 1.f, 2.f, 2.f);
+    };
+    drawSparkle (10.f, 10.f, Colors::accent);
+    drawSparkle (float (getWidth()) - 10.f, 10.f, Colors::accentFx);
+    drawSparkle (10.f, float (getHeight()) - 10.f, Colors::accentFx);
+    drawSparkle (float (getWidth()) - 10.f, float (getHeight()) - 10.f, Colors::accent);
+
     auto title = titleArea;
     g.setColour (Colors::accent);
     g.setFont (juce::Font (juce::FontOptions (22.f, juce::Font::bold)));
