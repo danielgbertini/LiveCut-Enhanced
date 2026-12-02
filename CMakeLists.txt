@@ -10,7 +10,7 @@ add_subdirectory(vendor/JUCE)
 juce_add_plugin(PimpMyCut
     PRODUCT_NAME "Pimp my Cut"
     COMPANY_NAME "Religare Audio"
-    BUNDLE_IDcom.religareaudio.pimpm ycut
+    BUNDLE_ID com.religareaudio.pimpmycut
     PLUGIN_MANUFACTURER_CODE Rlga
     PLUGIN_CODE PmCt
     FORMATS VST3 Standalone
