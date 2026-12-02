@@ -7,6 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_subdirectory(vendor/JUCE)
 
+juce_add_binary_data(PimpMyCutAssets SOURCES assets/pimpmycutportrait.jpg)
+
 juce_add_plugin(PimpMyCut
     PRODUCT_NAME "Pimp my Cut"
     COMPANY_NAME "Religare Audio"
@@ -42,6 +44,7 @@ target_compile_definitions(PimpMyCut PRIVATE
 target_link_libraries(PimpMyCut
     PRIVATE
         juce::juce_audio_utils
+        PimpMyCutAssets
     PUBLIC
         juce::juce_recommended_config_flags
 )
