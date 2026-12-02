@@ -15,8 +15,9 @@ juce_add_plugin(PimpMyCut
     BUNDLE_ID com.religareaudio.pimpmycut
     PLUGIN_MANUFACTURER_CODE Rlga
     PLUGIN_CODE PmCt
-    FORMATS VST3 Standalone
+    FORMATS AU VST3 Standalone
     VST3_CATEGORIES Fx
+    AU_MAIN_TYPE kAudioUnitType_Effect
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
