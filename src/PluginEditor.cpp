@@ -14,6 +14,7 @@
 
 #include "PluginEditor.h"
 
+#include "BinaryData.h"
 #include "Params.h"
 
 //==============================================================================
@@ -133,6 +134,8 @@ LiveCutEditor::LiveCutEditor (LiveCutAudioProcessor& p)
       combMaxDelay (p.apvts, ParamIDs::combmaxdelay, "Max Delay", " ms", Colors::accentFx, 1)
 {
     setLookAndFeel (&lookAndFeel);
+    portraitImage = juce::ImageFileFormat::loadFrom (BinaryData::pimpmycutportrait_jpg,
+                                                       BinaryData::pimpmycutportrait_jpgSize);
 
     addAndMakeVisible (procSelector);
 
@@ -146,7 +149,7 @@ LiveCutEditor::LiveCutEditor (LiveCutAudioProcessor& p)
     helpButton.onClick = [this] { applyHints(); };
     addAndMakeVisible (helpButton);
 
-    aboutButton.setTooltip ("About Livecut");
+    aboutButton.setTooltip ("About Pimp my Cut");
     aboutButton.onClick = [this] { aboutOverlay.show(); };
     addAndMakeVisible (aboutButton);
 
@@ -187,8 +190,8 @@ LiveCutEditor::LiveCutEditor (LiveCutAudioProcessor& p)
     updateProcVisibility();
 
     setResizable (true, true);
-    setResizeLimits (820, 540, 1680, 1100);
-    setSize (1020, 640);
+    setResizeLimits (820, 700, 1680, 1200);
+    setSize (1020, 790);
 
     startTimerHz (30);
 }
@@ -243,16 +246,58 @@ void LiveCutEditor::paint (juce::Graphics& g)
     g.setGradientFill (glow);
     g.fillRect (getLocalBounds());
 
+    if (portraitImage.isValid() && !portraitArea.isEmpty())
+    {
+        auto dome = juce::Path();
+        const auto bounds = portraitArea.toFloat();
+        dome.startNewSubPath (bounds.getX(), bounds.getBottom());
+        dome.cubicTo (bounds.getX(), bounds.getY() + bounds.getHeight() * 0.28f,
+                      bounds.getX() + bounds.getWidth() * 0.18f, bounds.getY(),
+                      bounds.getCentreX(), bounds.getY());
+        dome.cubicTo (bounds.getX() + bounds.getWidth() * 0.82f, bounds.getY(),
+                      bounds.getRight(), bounds.getY() + bounds.getHeight() * 0.28f,
+                      bounds.getRight(), bounds.getBottom());
+        dome.closeSubPath();
+
+        g.setColour (Colors::panel);
+        g.fillPath (dome);
+        g.saveState();
+        g.reduceClipRegion (dome);
+        g.drawImage (portraitImage, bounds, juce::RectanglePlacement::fillDestination);
+        g.restoreState();
+
+        juce::ColourGradient rim (Colors::accent, bounds.getX(), bounds.getY(),
+                                  Colors::accentFx, bounds.getRight(), bounds.getY(), false);
+        rim.addColour (0.5, Colors::accentProc);
+        g.setGradientFill (rim);
+        g.strokePath (dome, juce::PathStrokeType (2.6f));
+    }
+
+    // Fine neon frame and four star points carry the new psychedelic identity
+    // without crowding the controls.
+    auto frame = getLocalBounds().toFloat().reduced (4.5f);
+    g.setColour (Colors::accentProc.withAlpha (0.72f));
+    g.drawRoundedRectangle (frame, 10.f, 1.f);
+
+    auto drawSparkle = [&g] (float x, float y, juce::Colour colour)
+    {
+        g.setColour (colour.withAlpha (0.82f));
+        g.drawLine (x - 3.f, y, x + 3.f, y, 1.f);
+        g.drawLine (x, y - 3.f, x, y + 3.f, 1.f);
+        g.fillEllipse (x - 1.f, y - 1.f, 2.f, 2.f);
+    };
+    drawSparkle (10.f, 10.f, Colors::accent);
+    drawSparkle (float (getWidth()) - 10.f, 10.f, Colors::accentFx);
+    drawSparkle (10.f, float (getHeight()) - 10.f, Colors::accentFx);
+    drawSparkle (float (getWidth()) - 10.f, float (getHeight()) - 10.f, Colors::accent);
+
     auto title = titleArea;
-    g.setColour (Colors::text);
-    g.setFont (juce::Font (juce::FontOptions (27.f, juce::Font::bold)));
-    auto titleWidth =
-        juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), "LIVECUT");
-    g.drawText ("LIVECUT", title.removeFromLeft (titleWidth + 4),
-                juce::Justification::centredLeft, false);
-    title.removeFromLeft (8);
     g.setColour (Colors::accent);
-    g.fillEllipse (title.removeFromLeft (8).withSizeKeepingCentre (7, 7).toFloat());
+    g.setFont (juce::Font (juce::FontOptions (22.f, juce::Font::bold)));
+    auto titleWidth =
+        juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), "PIMP MY CUT");
+    g.drawText ("PIMP MY CUT", title.removeFromLeft (titleWidth + 4),
+                juce::Justification::centredLeft, false);
 
     auto led = ledArea.toFloat();
     g.setColour (Colors::knobTrack);
@@ -269,6 +314,10 @@ void LiveCutEditor::resized()
     aboutOverlay.setBounds (getLocalBounds());
 
     auto r = getLocalBounds().reduced (16);
+
+    auto portraitSlot = r.removeFromTop (164);
+    portraitArea = portraitSlot.withSizeKeepingCentre (
+        juce::jmin (portraitSlot.getWidth() - 24, 300), 152);
 
     auto header = r.removeFromTop (48);
     titleArea = header.removeFromLeft (200);

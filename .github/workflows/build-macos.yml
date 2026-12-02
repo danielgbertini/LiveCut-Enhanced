@@ -1,0 +1,55 @@
+name: Build Pimp my Cut for macOS (AU + VST3)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    runs-on: macos-15-intel
+    steps:
+      - name: Check out Pimp my Cut
+        uses: actions/checkout@v4
+
+      - name: Get JUCE 8.0.10
+        run: git clone --depth 1 --branch 8.0.10 https://github.com/juce-framework/JUCE.git vendor/JUCE
+
+      - name: Configure universal build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build Logic AU
+        run: cmake --build build --config Release --target PimpMyCut_AU --parallel 3
+
+      - name: Build VST3
+        run: cmake --build build --config Release --target PimpMyCut_VST3 --parallel 3
+
+      - name: Package Logic AU
+        run: ditto -c -k --sequesterRsrc --keepParent "build/PimpMyCut_artefacts/Release/AU/Pimp my Cut.component" "Pimp-my-Cut-AU-macOS-Universal.zip"
+
+      - name: Package VST3
+        run: ditto -c -k --sequesterRsrc --keepParent "build/PimpMyCut_artefacts/Release/VST3/Pimp my Cut.vst3" "Pimp-my-Cut-VST3-macOS-Universal.zip"
+
+      - name: Upload Logic AU package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pimp-my-Cut-AU-macOS-Universal
+          path: Pimp-my-Cut-AU-macOS-Universal.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload VST3 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pimp-my-Cut-VST3-macOS-Universal
+          path: Pimp-my-Cut-VST3-macOS-Universal.zip
+          if-no-files-found: error
+          retention-days: 14

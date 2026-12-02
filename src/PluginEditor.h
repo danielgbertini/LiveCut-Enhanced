@@ -210,7 +210,8 @@ private:
     juce::TextButton aboutButton {"i"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
     std::vector<Cell*> hintedCells;
-    juce::Rectangle<int> titleArea, ledArea;
+    juce::Rectangle<int> titleArea, ledArea, portraitArea;
+    juce::Image portraitImage;
     float ledLevel = 0.f;
     juce::uint32 lastCutCount = 0;
 
