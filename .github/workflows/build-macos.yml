@@ -31,8 +31,9 @@ jobs:
 
       - name: Install AU for validation
         run: |
-          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
-          ditto "build/PimpMyCut_artefacts/Release/AU/Pimp my Cut.component" "$HOME/Library/Audio/Plug-Ins/Components/Pimp my Cut.component"
+          sudo mkdir -p "/Library/Audio/Plug-Ins/Components"
+          sudo ditto "build/PimpMyCut_artefacts/Release/AU/Pimp my Cut.component" "/Library/Audio/Plug-Ins/Components/Pimp my Cut.component"
+          sudo killall -9 AudioComponentRegistrar || true
 
       - name: Inspect Logic AU registration
         run: |
