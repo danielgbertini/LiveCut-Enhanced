@@ -34,6 +34,12 @@ jobs:
           mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
           ditto "build/PimpMyCut_artefacts/Release/AU/Pimp my Cut.component" "$HOME/Library/Audio/Plug-Ins/Components/Pimp my Cut.component"
 
+      - name: Inspect Logic AU registration
+        run: |
+          plutil -p "build/PimpMyCut_artefacts/Release/AU/Pimp my Cut.component/Contents/Info.plist"
+          auval -a | tee "$RUNNER_TEMP/auval-components.txt"
+          grep -i -A 3 "Pimp" "$RUNNER_TEMP/auval-components.txt" || true
+
       - name: Validate Logic AU
         run: auval -v aufx Pmct Rlga
 
