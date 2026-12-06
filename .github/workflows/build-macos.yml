@@ -29,6 +29,14 @@ jobs:
       - name: Build Logic AU
         run: cmake --build build --config Release --target PimpMyCut_AU --parallel 3
 
+      - name: Install AU for validation
+        run: |
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          ditto "build/PimpMyCut_artefacts/Release/AU/Pimp my Cut.component" "$HOME/Library/Audio/Plug-Ins/Components/Pimp my Cut.component"
+
+      - name: Validate Logic AU
+        run: auval -v aufx PmCt Rlga
+
       - name: Build VST3
         run: cmake --build build --config Release --target PimpMyCut_VST3 --parallel 3
 
