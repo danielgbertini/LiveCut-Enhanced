@@ -14,7 +14,7 @@ juce_add_plugin(PimpMyCut
     COMPANY_NAME "Religare Audio"
     BUNDLE_ID com.religareaudio.pimpmycut
     PLUGIN_MANUFACTURER_CODE Rlga
-    PLUGIN_CODE PmCt
+    PLUGIN_CODE Pmct
     FORMATS AU VST3 Standalone
     VST3_CATEGORIES Fx
     AU_MAIN_TYPE kAudioUnitType_Effect
