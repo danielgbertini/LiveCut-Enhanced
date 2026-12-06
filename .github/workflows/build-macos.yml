@@ -35,7 +35,7 @@ jobs:
           ditto "build/PimpMyCut_artefacts/Release/AU/Pimp my Cut.component" "$HOME/Library/Audio/Plug-Ins/Components/Pimp my Cut.component"
 
       - name: Validate Logic AU
-        run: auval -v aufx PmCt Rlga
+        run: auval -v aufx Pmct Rlga
 
       - name: Build VST3
         run: cmake --build build --config Release --target PimpMyCut_VST3 --parallel 3
