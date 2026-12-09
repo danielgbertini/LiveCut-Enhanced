@@ -16,6 +16,11 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
+#include <atomic>
+#include <algorithm>
+#include <cstdint>
+
 #include "dsp/Kernel.h"
 
 class LiveCutAudioProcessor : public juce::AudioProcessor
@@ -49,6 +54,11 @@ public:
 
     const Livecut::Kernel &getKernel() const { return kernel; }
 
+    static constexpr std::size_t waveformSize = 512;
+    void copyWaveform (std::array<float, waveformSize>& destination) const noexcept;
+    double getCurrentTempo() const noexcept { return currentTempo.load (std::memory_order_relaxed); }
+    bool isHostPlaying() const noexcept { return hostPlayingForUi.load (std::memory_order_relaxed); }
+
     juce::AudioProcessorValueTreeState apvts;
 
 private:
@@ -68,6 +78,10 @@ private:
 
     bool wasPlaying = false;
     double freeRunPpq = 0.0;
+    std::array<std::atomic<float>, waveformSize> waveformSamples {};
+    std::atomic<std::uint32_t> waveformWriteIndex {0};
+    std::atomic<double> currentTempo {120.0};
+    std::atomic<bool> hostPlayingForUi {false};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveCutAudioProcessor)
 };

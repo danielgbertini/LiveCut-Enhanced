@@ -35,10 +35,6 @@ target_sources(PimpMyCut PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
     src/dsp/BBCutter.cpp
-    src/dsp/BitCrusher.cpp
-    src/dsp/Comb.cpp
-    src/dsp/DelayLine.cpp
-    src/dsp/FirstOrderLowpass.cpp
 )
 
 target_compile_definitions(PimpMyCut PRIVATE
@@ -61,10 +57,6 @@ enable_testing()
 add_executable(KernelSilenceTest
     tests/KernelSilenceTest.cpp
     src/dsp/BBCutter.cpp
-    src/dsp/BitCrusher.cpp
-    src/dsp/Comb.cpp
-    src/dsp/DelayLine.cpp
-    src/dsp/FirstOrderLowpass.cpp
 )
 target_include_directories(KernelSilenceTest PRIVATE src/dsp)
 

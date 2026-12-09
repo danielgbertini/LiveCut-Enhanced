@@ -26,7 +26,6 @@ LiveCutAudioProcessor::LiveCutAudioProcessor()
     bypassParam = dynamic_cast<juce::AudioParameterBool*> (apvts.getParameter (ParamIDs::bypass));
 
     auto& k = kernel;
-    bindParameter (ParamIDs::cutproc, [&k] (float v) { k.setCutProc (int (v)); });
     bindParameter (ParamIDs::subdiv, [&k] (float v) {
         static constexpr int subdivs[] = {6, 8, 12, 16, 18, 24, 32};
         k.setSubDiv (subdivs[juce::jlimit (0, 6, int (v))]);
@@ -43,25 +42,10 @@ LiveCutAudioProcessor::LiveCutAudioProcessor()
     bindParameter (ParamIDs::fillduty, [&k] (float v) { k.setFillDuty (v / 100.f); });
     bindParameter (ParamIDs::minphrase, [&k] (float v) { k.setMinPhrase (int (v)); });
     bindParameter (ParamIDs::maxphrase, [&k] (float v) { k.setMaxPhrase (int (v)); });
-    bindParameter (ParamIDs::minrepeat, [&k] (float v) { k.setMinRepeat (int (v)); });
-    bindParameter (ParamIDs::maxrepeat, [&k] (float v) { k.setMaxRepeat (int (v)); });
-    bindParameter (ParamIDs::stutter, [&k] (float v) { k.setStutter (v / 100.f); });
-    bindParameter (ParamIDs::area, [&k] (float v) { k.setArea (v / 100.f); });
     bindParameter (ParamIDs::straight, [&k] (float v) { k.setStraight (v / 100.f); });
     bindParameter (ParamIDs::regular, [&k] (float v) { k.setRegular (v / 100.f); });
     bindParameter (ParamIDs::ritard, [&k] (float v) { k.setRitard (v / 100.f); });
     bindParameter (ParamIDs::speed, [&k] (float v) { k.setSpeed (v); });
-    bindParameter (ParamIDs::activity, [&k] (float v) { k.setActivity (v / 100.f); });
-    bindParameter (ParamIDs::crusher, [&k] (float v) { k.setBitcrusher (v > 0.5f); });
-    bindParameter (ParamIDs::minbits, [&k] (float v) { k.setMinBits (int (v)); });
-    bindParameter (ParamIDs::maxbits, [&k] (float v) { k.setMaxBits (int (v)); });
-    bindParameter (ParamIDs::minfreq, [&k] (float v) { k.setMinFreq (v / 100.f); });
-    bindParameter (ParamIDs::maxfreq, [&k] (float v) { k.setMaxFreq (v / 100.f); });
-    bindParameter (ParamIDs::comb, [&k] (float v) { k.setComb (v > 0.5f); });
-    bindParameter (ParamIDs::combtype, [&k] (float v) { k.setCombType (v > 0.5f); });
-    bindParameter (ParamIDs::combfeedback, [&k] (float v) { k.setCombFeedback (v / 100.f); });
-    bindParameter (ParamIDs::combmindelay, [&k] (float v) { k.setCombMinDelay (v); });
-    bindParameter (ParamIDs::combmaxdelay, [&k] (float v) { k.setCombMaxDelay (v); });
 }
 
 void LiveCutAudioProcessor::bindParameter (const char* paramID, std::function<void (float)> apply)
@@ -87,12 +71,17 @@ void LiveCutAudioProcessor::pushParameters()
 void LiveCutAudioProcessor::prepareToPlay (double sampleRate, int)
 {
     kernel.setSampleRate (sampleRate);
-    // force a full re-push so sample-rate dependent values (crusher freq) update
+    // Reapply the parameter state after the sample rate changes.
     for (auto& p : paramPushers)
         p.lastPushed = std::numeric_limits<float>::quiet_NaN();
     pushParameters();
     freeRunPpq = 0.0;
     wasPlaying = false;
+    currentTempo.store (120.0, std::memory_order_relaxed);
+    hostPlayingForUi.store (false, std::memory_order_relaxed);
+    waveformWriteIndex.store (0, std::memory_order_relaxed);
+    for (auto& sample : waveformSamples)
+        sample.store (0.0f, std::memory_order_relaxed);
 }
 
 bool LiveCutAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -108,6 +97,16 @@ void LiveCutAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     const auto numSamples = buffer.getNumSamples();
     if (numSamples == 0)
         return;
+
+    const float* scopeInput = buffer.getReadPointer (0);
+    auto writeIndex = waveformWriteIndex.load (std::memory_order_relaxed);
+    const auto scopeStride = juce::jmax (1, numSamples / 64);
+    for (int i = 0; i < numSamples; i += scopeStride)
+    {
+        waveformSamples[writeIndex % waveformSize].store (scopeInput[i], std::memory_order_relaxed);
+        ++writeIndex;
+    }
+    waveformWriteIndex.store (writeIndex, std::memory_order_release);
 
     if (bypassParam != nullptr && bypassParam->get())
         return;
@@ -138,6 +137,9 @@ void LiveCutAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         }
     }
 
+    currentTempo.store (timeInfo.tempo, std::memory_order_relaxed);
+    hostPlayingForUi.store (hostIsPlaying, std::memory_order_relaxed);
+
     if (!gotHostPosition)
     {
         // free-run: keep slicing against an internal clock (standalone, or host stopped)
@@ -159,6 +161,25 @@ void LiveCutAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     float* outR = buffer.getWritePointer (buffer.getNumChannels() > 1 ? 1 : 0);
 
     kernel.process ({inL, inR}, {outL, outR}, uint32_t (numSamples), timeInfo);
+}
+
+void LiveCutAudioProcessor::copyWaveform (std::array<float, waveformSize>& destination) const noexcept
+{
+    const auto head = waveformWriteIndex.load (std::memory_order_acquire);
+    const auto valid = std::min<std::uint32_t> (head, static_cast<std::uint32_t> (waveformSize));
+    const auto padding = static_cast<std::uint32_t> (waveformSize) - valid;
+    const auto start = (head - valid) % static_cast<std::uint32_t> (waveformSize);
+
+    for (std::uint32_t i = 0; i < waveformSize; ++i)
+    {
+        if (i < padding)
+            destination[i] = 0.0f;
+        else
+        {
+            const auto index = (start + i - padding) % static_cast<std::uint32_t> (waveformSize);
+            destination[i] = waveformSamples[index].load (std::memory_order_relaxed);
+        }
+    }
 }
 
 void LiveCutAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
