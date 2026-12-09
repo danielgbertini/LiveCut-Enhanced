@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
+# Keep binaries compatible with the user's macOS 14.2 host; set before project()
+# so CMake uses this deployment target while initializing the Apple toolchain.
+if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+endif()
+
 project(PimpMyCut VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
