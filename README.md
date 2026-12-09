@@ -1,10 +1,6 @@
-# LiveCut Enhanced
+# Pimp my Cut
 
-**Free download (Windows, VST3):** [daddasounds.com](https://daddasounds.com/products/livecut-enhanced.html)
-
-A modern 64-bit Windows build of **Livecut**, Remy Muller's (mdsp) classic
-beat-slicer from 2004, based on the BBCut algorithm (Nick Collins). This project
-combines the original DSP core with a new GUI built in JUCE 8.
+A Religare Audio visual rework of **Livecut**, Remy Muller's classic real-time beat-slicer from 2004, based on the BBCut algorithm by Nick Collins. This fork preserves the DSP and loop-wrap fix while introducing the **Pimp my Cut** name and a vivid neon psychedelic interface.
 
 The GUI has a help mode: click the **?** in the top-right corner, then hover
 over any control for an explanation of what the parameter does.
@@ -49,10 +45,10 @@ cmake -S . -B build -G "Visual Studio 18 2026" -A x64
 cmake --build build --config Release
 ```
 
-Artifacts end up in `build/LiveCutVariant_artefacts/Release/`:
+Artifacts end up in `build/PimpMyCut_artefacts/Release/`:
 
-- `VST3/LiveCut Enhanced.vst3` - copy to `C:\Program Files\Common Files\VST3\`
-- `Standalone/LiveCut Enhanced.exe`
+- `VST3/Pimp my Cut.vst3` - copy to `C:\Program Files\Common Files\VST3\`
+- `Standalone/Pimp my Cut.exe`
 
 ### macOS
 
@@ -76,7 +72,7 @@ cmake --build build --config Release -j$(sysctl -n hw.ncpu)
 Artifacts end up in `build/LiveCutVariant_artefacts/Release/`:
 
 - `VST3/LiveCut Enhanced.vst3` - copy to `~/Library/Audio/Plug-Ins/VST3/`
-- `Standalone/LiveCut Enhanced.app`
+- `Standalone/Pimp my Cut.app`
 
 Verify the built architectures with `lipo -info "build/LiveCutVariant_artefacts/Release/VST3/LiveCut Enhanced.vst3/Contents/MacOS/LiveCut Enhanced"`.
 

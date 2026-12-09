@@ -18,16 +18,16 @@
 
 namespace Colors
 {
-const juce::Colour background {0xff0f1115};
-const juce::Colour panel {0xff171b21};
-const juce::Colour panelOutline {0xff242a33};
-const juce::Colour text {0xffe8eaed};
-const juce::Colour textDim {0xff8a919e};
-const juce::Colour knobTrack {0xff2a313c};
-const juce::Colour accent {0xffff6b3d};
-const juce::Colour accentProc {0xff8b7cff};
-const juce::Colour accentFx {0xff2dd4bf};
-const juce::Colour led {0xffffc24d};
+const juce::Colour background {0xff08050d};
+const juce::Colour panel {0xff130b1b};
+const juce::Colour panelOutline {0xff562255};
+const juce::Colour text {0xfffff1df};
+const juce::Colour textDim {0xffd49de2};
+const juce::Colour knobTrack {0xff2b1535};
+const juce::Colour accent {0xffff8a24};
+const juce::Colour accentProc {0xffff3ebc};
+const juce::Colour accentFx {0xff42dff5};
+const juce::Colour led {0xffffdf62};
 } // namespace Colors
 
 class LiveCutLookAndFeel : public juce::LookAndFeel_V4

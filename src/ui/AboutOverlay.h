@@ -143,17 +143,17 @@ private:
     public:
         Content()
         {
-            addText("Livecut Enhanced", 18.f, true, Colors::text, 26);
+            addText("Pimp my Cut", 20.f, true, Colors::accent, 28);
             addText(juce::String("Version ") + JucePlugin_VersionString, 13.5f, false,
                     Colors::textDim);
             addSpace(16);
 
-            addText("A modern 64-bit Windows build of Livecut, a real-time beat-slicer");
-            addText("based on the BBCut algorithm (Nick Collins), with a new GUI built");
-            addText("in JUCE 8.");
+            addText("A psychedelic rework of the Livecut real-time beat-slicer,");
+            addText("based on the BBCut algorithm by Nick Collins and the Livecut");
+            addText("Enhanced community build, with a new Religare Audio identity.");
             addSpace(10);
 
-            addText("This build adds a modern GUI with help mode and fixes.", 13.5f, false,
+            addText("The original cutting engine and loop fix are preserved.", 13.5f, false,
                     Colors::textDim);
             addText("Tweaks made to mitigate issues where audio could stop during looped playback.", 13.5f,
                     false, Colors::textDim);
@@ -163,7 +163,8 @@ private:
             addText("Original Livecut: mdsp @ smartelectronix, GPL v2+");
             addLink("https://github.com/mdsp/Livecut");
             addSpace(10);
-            addText("GUI redesign & enhancements (this build): Dadda");
+            addText("LiveCut Enhanced GUI and loop fix: Dadda");
+            addText("Pimp my Cut visual identity: Religare Audio");
             addLink("https://daddasounds.com");
             addSpace(20);
 
@@ -178,7 +179,7 @@ private:
 
             addHeading("Links");
             addPair("Website:", "https://daddasounds.com");
-            addPair("Source code:", "https://github.com/dadda123/livecut-enhanced");
+            addPair("Source code:", "https://github.com/danielgbertini/LiveCut-Enhanced");
             addSpace(8);
         }
 

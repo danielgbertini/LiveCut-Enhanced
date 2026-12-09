@@ -22,8 +22,6 @@
 #pragma once
 
 #include "BBCutter.h"
-#include "BitCrusher.h"
-#include "Comb.h"
 
 #include <algorithm>
 #include <array>
@@ -46,12 +44,12 @@ struct Kernel : BBCutListener
 {
 	Kernel () : bbcutter (player)
 	{
-		bbcutter.RegisterListener (&crusher);
-		bbcutter.RegisterListener (&comb);
+		bbcutter.SetCutProc (kWarpCut);
 		bbcutter.RegisterListener (this);
 		bbcutter.SetSubdiv (subDiv);
 	}
 
+	// Kept for the standalone kernel regression harness; the plugin always stays in Warp.
 	void setCutProc (int32_t index) { bbcutter.SetCutProc (index); }
 	void setSubDiv (int32_t value)
 	{
@@ -70,39 +68,13 @@ struct Kernel : BBCutListener
 	void setFillDuty (double value) { bbcutter.SetFillDutyCycle (float (value)); }
 	void setMaxPhrase (int32_t value) { bbcutter.SetMaxPhraseLength (value); }
 	void setMinPhrase (int32_t value) { bbcutter.SetMinPhraseLength (value); }
-	void setMaxRepeat (int32_t value) { bbcutter.SetMaxRepeats (value); }
-	void setMinRepeat (int32_t value) { bbcutter.SetMinRepeats (value); }
-	void setStutter (double value) { bbcutter.SetStutterChance (float (value)); }
-	void setArea (double value) { bbcutter.SetStutterArea (float (value)); }
 	void setStraight (double value) { bbcutter.SetStraightChance (float (value)); }
 	void setRegular (double value) { bbcutter.SetRegularChance (float (value)); }
 	void setRitard (double value) { bbcutter.SetRitardChance (float (value)); }
 	void setSpeed (double value) { bbcutter.SetAccel (float (value)); }
-	void setActivity (double value) { bbcutter.SetActivity (float (value)); }
-	void setBitcrusher (bool state) { crusher.SetOn (state); }
-	void setMinBits (int32_t bits) { crusher.SetMinBits (float (bits)); }
-	void setMaxBits (int32_t bits) { crusher.SetMaxBits (float (bits)); }
-	void setMinFreq (double norm)
-	{
-		auto freq = normalizedToPlain (sampleRate / 100., sampleRate, norm);
-		crusher.SetMinFreq (float (freq));
-	}
-	void setMaxFreq (double norm)
-	{
-		auto freq = normalizedToPlain (sampleRate / 100., sampleRate, norm);
-		crusher.SetMaxFreq (float (freq));
-	}
-	void setComb (bool state) { comb.SetOn (state); }
-	void setCombType (bool type) { comb.SetType (type ? 1 : 0); }
-	void setCombFeedback (double feedback) { comb.SetFeedBack (float (feedback)); }
-	void setCombMinDelay (double ms) { comb.SetMinDelay (float (ms)); }
-	void setCombMaxDelay (double ms) { comb.SetMaxDelay (float (ms)); }
-
 	void setSampleRate (double rate)
 	{
 		sampleRate = rate;
-		crusher.SetSampleRate (float (rate));
-		comb.SetSampleRate (float (rate));
 	}
 
 	using StereoBuffer = std::array<const float*, 2>;
@@ -167,8 +139,6 @@ struct Kernel : BBCutListener
 			float l = 0.f;
 			float r = 0.f;
 			player.tick (l, r, inputs[0][i], inputs[1][i]);
-			crusher.tick (l, r, l, r);
-			comb.tick (l, r, l, r);
 			outputs[0][i] = l;
 			outputs[1][i] = r;
 			auto absL = std::abs (l);
@@ -195,8 +165,6 @@ private:
 	void OnCut (long, long) override { cutCount.fetch_add (1, std::memory_order_relaxed); }
 
 	LivePlayer player;
-	BitCrusher crusher;
-	Comb comb;
 	BBCutter bbcutter;
 
 	double sampleRate {44100.};

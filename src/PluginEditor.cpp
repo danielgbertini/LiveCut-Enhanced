@@ -13,183 +13,169 @@
  */
 
 #include "PluginEditor.h"
-
+#include "BinaryData.h"
 #include "Params.h"
+#include <algorithm>
+#include <cmath>
 
-//==============================================================================
-Knob::Knob (juce::AudioProcessorValueTreeState& apvts, const juce::String& paramID,
-            const juce::String& displayName, const juce::String& suffix, juce::Colour accent,
-            int numDecimals)
-    : Cell (displayName)
+Cell::Cell (const juce::String& cellName)
+{
+    name.setText (cellName, juce::dontSendNotification);
+    name.setJustificationType (juce::Justification::centred);
+    name.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (name);
+}
+
+void Cell::resized()
+{
+    auto r = getLocalBounds();
+    name.setBounds (r.removeFromBottom (18));
+    contentArea = r;
+    layoutContent();
+}
+
+void Cell::setHintActive (bool active)
+{
+    auto tip = active ? hint : juce::String();
+    applyTooltip (tip);
+}
+
+Knob::Knob (juce::AudioProcessorValueTreeState& state, const juce::String& id,
+            const juce::String& label, const juce::String& suffix, juce::Colour accent,
+            int decimals)
+    : Cell (label)
 {
     slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     slider.setColour (juce::Slider::rotarySliderFillColourId, accent);
-    slider.textFromValueFunction = [suffix, numDecimals] (double value)
+    slider.textFromValueFunction = [suffix, decimals] (double value)
     {
-        auto text = numDecimals > 0 ? juce::String (value, numDecimals)
-                                    : juce::String (juce::roundToInt (value));
+        auto text = decimals > 0 ? juce::String (value, decimals)
+                                 : juce::String (juce::roundToInt (value));
         return suffix.isEmpty() ? text : text + suffix;
     };
     addAndMakeVisible (slider);
-
-    attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
-        apvts, paramID, slider);
-
-    if (auto* param = apvts.getParameter (paramID))
+    attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, id, slider);
+    if (auto* parameter = state.getParameter (id))
         slider.setDoubleClickReturnValue (
-            true, param->getNormalisableRange().convertFrom0to1 (param->getDefaultValue()));
+            true, parameter->getNormalisableRange().convertFrom0to1 (parameter->getDefaultValue()));
     slider.updateText();
 }
 
-//==============================================================================
-LabeledCombo::LabeledCombo (juce::AudioProcessorValueTreeState& apvts,
-                            const juce::String& paramID, const juce::String& displayName)
-    : Cell (displayName)
+LabeledCombo::LabeledCombo (juce::AudioProcessorValueTreeState& state, const juce::String& id,
+                            const juce::String& label)
+    : Cell (label)
 {
-    if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter (paramID)))
+    if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (state.getParameter (id)))
         box.addItemList (choice->choices, 1);
     box.setJustificationType (juce::Justification::centred);
     addAndMakeVisible (box);
-    attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
-        apvts, paramID, box);
+    attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (state, id, box);
 }
 
-//==============================================================================
-PowerCell::PowerCell (juce::AudioProcessorValueTreeState& apvts, const juce::String& paramID,
-                      const juce::String& displayName, juce::Colour accent)
-    : Cell (displayName)
+Panel::Panel (const juce::String& panelTitle, juce::Colour panelAccent)
+    : title (panelTitle), accent (panelAccent)
 {
-    button.setButtonText ({});
-    button.setColour (juce::TextButton::buttonOnColourId, accent);
-    addAndMakeVisible (button);
-    attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        apvts, paramID, button);
 }
 
-//==============================================================================
-SegmentedControl::SegmentedControl (juce::RangedAudioParameter& param,
-                                    const juce::StringArray& labels)
-    : attachment (param,
-                  [this] (float value)
-                  {
-                      const auto index = juce::roundToInt (value);
-                      for (int i = 0; i < int (buttons.size()); ++i)
-                          buttons[size_t (i)]->setToggleState (i == index,
-                                                               juce::dontSendNotification);
-                  })
+void Panel::addCell (juce::Component& c)
 {
-    for (int i = 0; i < labels.size(); ++i)
-    {
-        auto button = std::make_unique<juce::TextButton> (labels[i]);
-        button->setClickingTogglesState (false);
-        button->setConnectedEdges (
-            (i > 0 ? juce::Button::ConnectedOnLeft : 0)
-            | (i < labels.size() - 1 ? juce::Button::ConnectedOnRight : 0));
-        button->onClick = [this, i] { attachment.setValueAsCompleteGesture (float (i)); };
-        addAndMakeVisible (*button);
-        buttons.push_back (std::move (button));
-    }
-    attachment.sendInitialUpdate();
+    cells.push_back (&c);
+    addAndMakeVisible (c);
 }
 
-//==============================================================================
+void Panel::paint (juce::Graphics& g)
+{
+    auto bounds = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (Colors::panel.withAlpha (0.98f));
+    g.fillRoundedRectangle (bounds, 12.0f);
+    g.setColour (Colors::panelOutline);
+    g.drawRoundedRectangle (bounds, 12.0f, 1.0f);
+    auto line = getLocalBounds().reduced (12, 0).removeFromTop (34).toFloat();
+    g.setColour (accent.withAlpha (0.8f));
+    g.drawLine (line.getX(), line.getBottom() - 2.0f, line.getRight(), line.getBottom() - 2.0f, 1.2f);
+    g.setColour (accent);
+    g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
+    g.drawText (title.toUpperCase(), getLocalBounds().reduced (16, 0).removeFromTop (30),
+                juce::Justification::centredLeft, false);
+}
+
+void Panel::resized()
+{
+    if (cells.empty())
+        return;
+    auto area = getLocalBounds().reduced (8, 5);
+    area.removeFromTop (30);
+    const auto cellWidth = area.getWidth() / int (cells.size());
+    for (auto* cell : cells)
+        cell->setBounds (area.removeFromLeft (cellWidth).reduced (1, 0));
+}
+
 LiveCutEditor::LiveCutEditor (LiveCutAudioProcessor& p)
     : AudioProcessorEditor (p),
       processor (p),
-      procSelector (*p.apvts.getParameter (ParamIDs::cutproc),
-                    {"CutProc11", "WarpCut", "SQPusher"}),
-      subdiv (p.apvts, ParamIDs::subdiv, "SubDiv"),
+      subdiv (p.apvts, ParamIDs::subdiv, "Slices"),
       seed (p.apvts, ParamIDs::seed, "Seed", "", Colors::accent),
-      fade (p.apvts, ParamIDs::fade, "Fade", " ms", Colors::accent, 1),
       minPhrase (p.apvts, ParamIDs::minphrase, "Min Phrase", "", Colors::accent),
       maxPhrase (p.apvts, ParamIDs::maxphrase, "Max Phrase", "", Colors::accent),
       duty (p.apvts, ParamIDs::duty, "Duty", "%", Colors::accent),
-      fillDuty (p.apvts, ParamIDs::fillduty, "Fill Duty", "%", Colors::accent),
-      minAmp (p.apvts, ParamIDs::minamp, "Min Amp", "%", Colors::accent),
-      maxAmp (p.apvts, ParamIDs::maxamp, "Max Amp", "%", Colors::accent),
-      minPan (p.apvts, ParamIDs::minpan, "Min Pan", "", Colors::accent),
-      maxPan (p.apvts, ParamIDs::maxpan, "Max Pan", "", Colors::accent),
-      minPitch (p.apvts, ParamIDs::minpitch, "Min Pitch", "", Colors::accent),
-      maxPitch (p.apvts, ParamIDs::maxpitch, "Max Pitch", "", Colors::accent),
-      minRepeat (p.apvts, ParamIDs::minrepeat, "Min Repeat", "", Colors::accentProc),
-      maxRepeat (p.apvts, ParamIDs::maxrepeat, "Max Repeat", "", Colors::accentProc),
-      stutter (p.apvts, ParamIDs::stutter, "Stutter", "%", Colors::accentProc),
-      area (p.apvts, ParamIDs::area, "Area", "%", Colors::accentProc),
+      fade (p.apvts, ParamIDs::fade, "Fade", " ms", Colors::accentProc, 1),
+      fillDuty (p.apvts, ParamIDs::fillduty, "Fill", "%", Colors::accentProc),
+      minAmp (p.apvts, ParamIDs::minamp, "Min Amp", "%", Colors::accentProc),
+      maxAmp (p.apvts, ParamIDs::maxamp, "Max Amp", "%", Colors::accentProc),
       straight (p.apvts, ParamIDs::straight, "Straight", "%", Colors::accentProc),
       regular (p.apvts, ParamIDs::regular, "Regular", "%", Colors::accentProc),
       ritard (p.apvts, ParamIDs::ritard, "Ritard", "%", Colors::accentProc),
       speed (p.apvts, ParamIDs::speed, "Speed", "", Colors::accentProc, 3),
-      activity (p.apvts, ParamIDs::activity, "Activity", "%", Colors::accentProc),
-      crusherOn (p.apvts, ParamIDs::crusher, "On", Colors::accentFx),
-      minBits (p.apvts, ParamIDs::minbits, "Min Bits", "", Colors::accentFx),
-      maxBits (p.apvts, ParamIDs::maxbits, "Max Bits", "", Colors::accentFx),
-      minFreq (p.apvts, ParamIDs::minfreq, "Min Freq", "%", Colors::accentFx),
-      maxFreq (p.apvts, ParamIDs::maxfreq, "Max Freq", "%", Colors::accentFx),
-      combOn (p.apvts, ParamIDs::comb, "On", Colors::accentFx),
-      combType (p.apvts, ParamIDs::combtype, "Type"),
-      combFeedback (p.apvts, ParamIDs::combfeedback, "Feedback", "%", Colors::accentFx),
-      combMinDelay (p.apvts, ParamIDs::combmindelay, "Min Delay", " ms", Colors::accentFx, 1),
-      combMaxDelay (p.apvts, ParamIDs::combmaxdelay, "Max Delay", " ms", Colors::accentFx, 1)
+      minPan (p.apvts, ParamIDs::minpan, "Min Pan", "%", Colors::accentFx),
+      maxPan (p.apvts, ParamIDs::maxpan, "Max Pan", "%", Colors::accentFx),
+      minPitch (p.apvts, ParamIDs::minpitch, "Min Pitch", " ct", Colors::accentFx),
+      maxPitch (p.apvts, ParamIDs::maxpitch, "Max Pitch", " ct", Colors::accentFx)
 {
     setLookAndFeel (&lookAndFeel);
-
-    addAndMakeVisible (procSelector);
+    portraitImage = juce::ImageFileFormat::loadFrom (BinaryData::pimpmycutportrait_jpg,
+                                                       BinaryData::pimpmycutportrait_jpgSize);
 
     bypassButton.setClickingTogglesState (true);
-    addAndMakeVisible (bypassButton);
     bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         processor.apvts, ParamIDs::bypass, bypassButton);
+    bypassButton.setTooltip ("Pass the input through without slicing.");
 
+    helpButton.setTooltip ("Turn on help, then hover over any control.");
     helpButton.setClickingTogglesState (true);
-    helpButton.setTooltip ("Help mode: hover over any control to see what it does.");
     helpButton.onClick = [this] { applyHints(); };
-    addAndMakeVisible (helpButton);
-
-    aboutButton.setTooltip ("About Livecut");
+    aboutButton.setTooltip ("About Pimp my Cut");
     aboutButton.onClick = [this] { aboutOverlay.show(); };
+    addAndMakeVisible (bypassButton);
+    addAndMakeVisible (helpButton);
     addAndMakeVisible (aboutButton);
 
-    for (auto* cell : {(Cell*) &subdiv, (Cell*) &seed, (Cell*) &fade, (Cell*) &minPhrase,
-                       (Cell*) &maxPhrase, (Cell*) &duty, (Cell*) &fillDuty})
-        programPanel.addCell (*cell);
-    addAndMakeVisible (programPanel);
+    groovePanel.addCell (subdiv);
+    groovePanel.addCell (seed);
+    addAndMakeVisible (groovePanel);
 
-    for (auto* cell : {&minAmp, &maxAmp, &minPan, &maxPan, &minPitch, &maxPitch})
-        rangesPanel.addCell (*cell);
-    addAndMakeVisible (rangesPanel);
+    for (auto* cell : {&minPhrase, &maxPhrase, &duty})
+        playbackPanel.addCell (*cell);
+    addAndMakeVisible (playbackPanel);
 
-    for (auto* cell : {&minRepeat, &maxRepeat, &stutter, &area})
-        cutProc11Panel.addCell (*cell);
-    addAndMakeVisible (cutProc11Panel);
+    for (auto* cell : {&fade, &fillDuty, &minAmp, &maxAmp})
+        envelopePanel.addCell (*cell);
+    addAndMakeVisible (envelopePanel);
 
     for (auto* cell : {&straight, &regular, &ritard, &speed})
-        warpCutPanel.addCell (*cell);
-    addChildComponent (warpCutPanel);
+        warpPanel.addCell (*cell);
+    addAndMakeVisible (warpPanel);
 
-    sqPusherPanel.addCell (activity);
-    addChildComponent (sqPusherPanel);
+    for (auto* cell : {&minPan, &maxPan, &minPitch, &maxPitch})
+        outputPanel.addCell (*cell);
+    addAndMakeVisible (outputPanel);
 
-    crusherPanel.addCell (crusherOn);
-    for (auto* cell : {&minBits, &maxBits, &minFreq, &maxFreq})
-        crusherPanel.addCell (*cell);
-    addAndMakeVisible (crusherPanel);
-
-    combPanel.addCell (combOn);
-    combPanel.addCell (combType);
-    for (auto* cell : {&combFeedback, &combMinDelay, &combMaxDelay})
-        combPanel.addCell (*cell);
-    addAndMakeVisible (combPanel);
-
-    addChildComponent (aboutOverlay); // added last so it covers everything when shown
+    addChildComponent (aboutOverlay);
 
     setHints();
-    updateProcVisibility();
-
     setResizable (true, true);
-    setResizeLimits (820, 540, 1680, 1100);
-    setSize (1020, 640);
-
+    setResizeLimits (1200, 800, 1920, 1280);
+    setSize (1440, 960);
     startTimerHz (30);
 }
 
@@ -201,14 +187,12 @@ LiveCutEditor::~LiveCutEditor()
 #if JUCE_MAC
 namespace
 {
-    // Some macOS hosts don't repaint the native peer on first show, leaving
-    // the editor black until the user manually resizes the window.
-    void forceRelayoutAndRepaint (juce::Component& c)
+    void repaintEditorSafely (juce::Component& component)
     {
-        c.resized();
-        c.repaint();
-        if (auto* peer = c.getPeer())
-            peer->repaint (c.getLocalBounds());
+        component.resized();
+        component.repaint();
+        if (auto* peer = component.getPeer())
+            peer->repaint (component.getLocalBounds());
     }
 }
 #endif
@@ -217,10 +201,10 @@ void LiveCutEditor::visibilityChanged()
 {
 #if JUCE_MAC
     if (isVisible())
-        juce::Timer::callAfterDelay (30, [safeThis = juce::Component::SafePointer<LiveCutEditor> (this)]
+        juce::Timer::callAfterDelay (30, [safe = juce::Component::SafePointer<LiveCutEditor> (this)]
         {
-            if (safeThis != nullptr)
-                forceRelayoutAndRepaint (*safeThis);
+            if (safe != nullptr)
+                repaintEditorSafely (*safe);
         });
 #endif
 }
@@ -229,7 +213,7 @@ void LiveCutEditor::parentHierarchyChanged()
 {
 #if JUCE_MAC
     if (isShowing())
-        forceRelayoutAndRepaint (*this);
+        repaintEditorSafely (*this);
 #endif
 }
 
@@ -237,182 +221,318 @@ void LiveCutEditor::paint (juce::Graphics& g)
 {
     g.fillAll (Colors::background);
 
-    juce::ColourGradient glow (Colors::accent.withAlpha (0.06f), float (getWidth()) / 2.f, 0.f,
-                               juce::Colours::transparentBlack, float (getWidth()) / 2.f,
-                               float (getHeight()) * 0.5f, false);
+    juce::ColourGradient glow (Colors::accent.withAlpha (0.11f), float (getWidth()) * 0.5f, 0.0f,
+                               juce::Colours::transparentBlack, float (getWidth()) * 0.5f,
+                               float (getHeight()) * 0.62f, false);
     g.setGradientFill (glow);
     g.fillRect (getLocalBounds());
 
-    auto title = titleArea;
-    g.setColour (Colors::text);
-    g.setFont (juce::Font (juce::FontOptions (27.f, juce::Font::bold)));
-    auto titleWidth =
-        juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), "LIVECUT");
-    g.drawText ("LIVECUT", title.removeFromLeft (titleWidth + 4),
-                juce::Justification::centredLeft, false);
-    title.removeFromLeft (8);
-    g.setColour (Colors::accent);
-    g.fillEllipse (title.removeFromLeft (8).withSizeKeepingCentre (7, 7).toFloat());
-
-    auto led = ledArea.toFloat();
-    g.setColour (Colors::knobTrack);
-    g.fillEllipse (led);
-    if (ledLevel > 0.01f)
+    if (portraitImage.isValid() && !portraitArea.isEmpty())
     {
-        g.setColour (Colors::led.withAlpha (ledLevel));
-        g.fillEllipse (led.reduced (2.f));
+        const auto domeBounds = portraitArea.toFloat();
+        juce::Path dome;
+        dome.startNewSubPath (domeBounds.getX(), domeBounds.getBottom());
+        dome.cubicTo (domeBounds.getX(), domeBounds.getY() + domeBounds.getHeight() * 0.32f,
+                      domeBounds.getX() + domeBounds.getWidth() * 0.15f, domeBounds.getY(),
+                      domeBounds.getCentreX(), domeBounds.getY());
+        dome.cubicTo (domeBounds.getX() + domeBounds.getWidth() * 0.85f, domeBounds.getY(),
+                      domeBounds.getRight(), domeBounds.getY() + domeBounds.getHeight() * 0.32f,
+                      domeBounds.getRight(), domeBounds.getBottom());
+        dome.closeSubPath();
+        g.setColour (Colors::panel);
+        g.fillPath (dome);
+        g.saveState();
+        g.reduceClipRegion (dome);
+        g.drawImage (portraitImage, domeBounds, juce::RectanglePlacement::fillDestination);
+        g.restoreState();
+        juce::ColourGradient rim (Colors::accent, domeBounds.getX(), domeBounds.getY(),
+                                  Colors::accentFx, domeBounds.getRight(), domeBounds.getY(), false);
+        rim.addColour (0.5, Colors::accentProc);
+        g.setGradientFill (rim);
+        g.strokePath (dome, juce::PathStrokeType (3.0f));
     }
+
+    if (!bodyArea.isEmpty())
+    {
+        auto body = bodyArea.toFloat();
+        g.setColour (Colors::panel.withAlpha (0.96f));
+        g.fillRoundedRectangle (body, 24.0f);
+        juce::ColourGradient frameGlow (Colors::accent.withAlpha (0.95f), body.getX(), body.getY(),
+                                        Colors::accentFx.withAlpha (0.95f), body.getRight(), body.getY(), false);
+        frameGlow.addColour (0.5, Colors::accentProc);
+        g.setGradientFill (frameGlow);
+        g.drawRoundedRectangle (body, 24.0f, 3.0f);
+        g.setColour (Colors::accentProc.withAlpha (0.28f));
+        g.drawRoundedRectangle (body.reduced (7.0f), 18.0f, 1.0f);
+    }
+
+    auto titleBounds = titleArea;
+    g.setColour (Colors::accent);
+    g.setFont (juce::Font (juce::FontOptions (37.0f, juce::Font::bold | juce::Font::italic)));
+    g.drawFittedText ("Pimp my Cut", titleBounds.removeFromTop (43),
+                      juce::Justification::centred, 1);
+    g.setColour (Colors::text);
+    g.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
+    g.drawText ("B E A T   S L I C E R", titleBounds,
+                juce::Justification::centred, false);
+
+    if (!railArea.isEmpty())
+    {
+        auto rail = railArea;
+        const juce::String labels[] {"WARP", "GROOVE", "SYNC", "LIVE"};
+        const juce::Colour accents[] {Colors::accentProc, Colors::accent, Colors::accentFx, Colors::led};
+        const int gap = 6;
+        const int height = (rail.getHeight() - gap * 3) / 4;
+        for (int i = 0; i < 4; ++i)
+        {
+            auto button = rail.removeFromTop (height);
+            rail.removeFromTop (gap);
+            g.setColour (i == 0 ? accents[i].withAlpha (0.28f) : Colors::panel.withAlpha (0.95f));
+            g.fillRoundedRectangle (button.toFloat(), 9.0f);
+            g.setColour (accents[i].withAlpha (i == 0 ? 1.0f : 0.55f));
+            g.drawRoundedRectangle (button.toFloat().reduced (0.5f), 9.0f, i == 0 ? 1.8f : 1.0f);
+            g.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
+            g.drawText (labels[i], button, juce::Justification::centred, false);
+        }
+    }
+
+    if (!waveformArea.isEmpty())
+    {
+        auto wave = waveformArea.toFloat();
+        g.setColour (juce::Colour (0xff08050d));
+        g.fillRoundedRectangle (wave, 10.0f);
+        g.setColour (Colors::panelOutline);
+        g.drawRoundedRectangle (wave, 10.0f, 1.0f);
+
+        const auto left = wave.getX() + 6.0f;
+        const auto right = wave.getRight() - 6.0f;
+        const auto top = wave.getY() + 22.0f;
+        const auto bottom = wave.getBottom() - 6.0f;
+        const auto centreY = (top + bottom) * 0.5f;
+        const auto sliceWidth = (right - left) / 16.0f;
+        const auto activeSlice = int (processor.getKernel().getCutCount() % 16);
+
+        for (int slice = 0; slice < 16; ++slice)
+        {
+            auto x = left + sliceWidth * float (slice);
+            if (slice == activeSlice)
+            {
+                g.setColour (Colors::accent.withAlpha (0.11f));
+                g.fillRect (juce::Rectangle<float> (x + 1.0f, top - 18.0f, sliceWidth - 2.0f, bottom - top + 18.0f));
+            }
+            g.setColour (Colors::accentProc.withAlpha (slice % 4 == 0 ? 0.75f : 0.35f));
+            g.drawVerticalLine (int (x), top - 1.0f, bottom);
+            g.setColour (slice == activeSlice ? Colors::accent : Colors::text);
+            g.setFont (juce::Font (juce::FontOptions (11.0f, juce::Font::bold)));
+            g.drawText (juce::String (slice + 1),
+                        juce::Rectangle<int> (int (x), int (wave.getY() + 2.0f),
+                                              int (sliceWidth), 17),
+                        juce::Justification::centred, false);
+        }
+
+        g.setColour (Colors::textDim.withAlpha (0.45f));
+        g.drawHorizontalLine (int (centreY), left, right);
+
+        const auto stepX = (right - left) / float (waveform.size());
+        for (size_t i = 0; i < waveform.size(); ++i)
+        {
+            const auto amp = juce::jlimit (0.015f, 1.0f, std::abs (waveform[i]));
+            const auto barHeight = juce::jmax (1.2f, amp * (bottom - top) * 0.44f);
+            const auto x = left + float (i) * stepX;
+            const auto section = float (i) / float (waveform.size());
+            auto colour = section < 0.42f
+                              ? Colors::accent.interpolatedWith (Colors::accentProc, section / 0.42f)
+                              : Colors::accentProc.interpolatedWith (Colors::accentFx,
+                                  (section - 0.42f) / 0.58f);
+            g.setColour (colour.withAlpha (juce::jlimit (0.35f, 0.95f, amp + 0.2f)));
+            g.fillRoundedRectangle (juce::Rectangle<float> (x, centreY - barHeight,
+                                                             juce::jmax (1.0f, stepX - 1.0f),
+                                                             barHeight * 2.0f), 1.2f);
+        }
+    }
+
+    if (!infoArea.isEmpty())
+    {
+        auto info = infoArea.toFloat();
+        g.setColour (Colors::panel.withAlpha (0.8f));
+        g.fillRoundedRectangle (info, 10.0f);
+        g.setColour (Colors::panelOutline);
+        g.drawRoundedRectangle (info, 10.0f, 1.0f);
+        auto content = info.reduced (10.0f);
+        g.setColour (Colors::accentProc);
+        g.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
+        g.drawText ("WARP MODE", content.removeFromTop (22).toNearestInt(),
+                    juce::Justification::centred, false);
+        g.setColour (hostPlaying ? Colors::led : Colors::textDim);
+        g.setFont (juce::Font (juce::FontOptions (11.0f)));
+        g.drawText (hostPlaying ? "DAW PLAYING" : "WAITING FOR AUDIO",
+                    content.removeFromTop (24).toNearestInt(), juce::Justification::centred, true);
+        g.setColour (Colors::text);
+        g.setFont (juce::Font (juce::FontOptions (21.0f, juce::Font::bold)));
+        g.drawText (juce::String (displayedTempo, 1) + " BPM",
+                    content.removeFromTop (32).toNearestInt(), juce::Justification::centred, false);
+        g.setColour (Colors::textDim);
+        g.setFont (juce::Font (juce::FontOptions (10.5f)));
+        g.drawText ("TEMPO SYNC", content.removeFromTop (18).toNearestInt(),
+                    juce::Justification::centred, false);
+
+        auto meter = content.reduced (8.0f, 6.0f);
+        const auto meterWidth = juce::jmax (3.0f, (meter.getWidth() - 5.0f) * 0.5f);
+        for (int channel = 0; channel < 2; ++channel)
+        {
+            auto x = meter.getX() + float (channel) * (meterWidth + 5.0f);
+            for (int bar = 0; bar < 12; ++bar)
+            {
+                auto y = meter.getBottom() - float (bar + 1) * (meter.getHeight() / 12.0f);
+                auto color = bar < 7 ? Colors::accent : (bar < 10 ? Colors::led : Colors::accentProc);
+                g.setColour (color.withAlpha (hostPlaying ? 0.92f : 0.28f));
+                g.fillRoundedRectangle (juce::Rectangle<float> (x, y, meterWidth - 1.0f,
+                                                                 juce::jmax (2.0f, meter.getHeight() / 12.0f - 1.0f)),
+                                        1.0f);
+            }
+        }
+    }
+
+    if (!stepsArea.isEmpty())
+    {
+        auto r = stepsArea.toFloat();
+        const auto activeSlice = int (processor.getKernel().getCutCount() % 16);
+        const auto transportWidth = 70.0f;
+        g.setColour (hostPlaying ? Colors::accent.withAlpha (0.24f) : Colors::panel);
+        g.fillRoundedRectangle (juce::Rectangle<float> (r.getX(), r.getY(), transportWidth, r.getHeight()), 8.0f);
+        g.setColour (hostPlaying ? Colors::accent : Colors::panelOutline);
+        g.drawRoundedRectangle (juce::Rectangle<float> (r.getX(), r.getY(), transportWidth, r.getHeight()), 8.0f, 1.5f);
+        juce::Path transportIcon;
+        if (hostPlaying)
+        {
+            transportIcon.addRectangle (r.getX() + 28.0f, r.getCentreY() - 9.0f, 5.0f, 18.0f);
+            transportIcon.addRectangle (r.getX() + 39.0f, r.getCentreY() - 9.0f, 5.0f, 18.0f);
+        }
+        else
+        {
+            transportIcon.addTriangle (r.getX() + 26.0f, r.getCentreY() - 11.0f,
+                                       r.getX() + 26.0f, r.getCentreY() + 11.0f,
+                                       r.getX() + 45.0f, r.getCentreY());
+        }
+        g.setColour (Colors::led);
+        g.fillPath (transportIcon);
+
+        auto cells = r.withTrimmedLeft (transportWidth + 10.0f);
+        const auto gap = 5.0f;
+        const auto cellWidth = (cells.getWidth() - 15.0f * gap) / 16.0f;
+        for (int i = 0; i < 16; ++i)
+        {
+            auto cell = juce::Rectangle<float> (cells.getX() + float (i) * (cellWidth + gap),
+                                                 cells.getY(), cellWidth, cells.getHeight());
+            auto active = i == activeSlice;
+            g.setColour (active ? Colors::accent.withAlpha (0.22f) : Colors::panel);
+            g.fillRoundedRectangle (cell, 7.0f);
+            g.setColour (active ? Colors::accent : Colors::panelOutline);
+            g.drawRoundedRectangle (cell, 7.0f, active ? 1.8f : 1.0f);
+            g.setColour (active ? Colors::text : Colors::textDim);
+            g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
+            g.drawText (juce::String (i + 1), cell.toNearestInt(), juce::Justification::centred, false);
+        }
+    }
+
+    auto frame = getLocalBounds().toFloat().reduced (4.0f);
+    juce::ColourGradient neon (Colors::accent, frame.getX(), frame.getY(),
+                               Colors::accentFx, frame.getRight(), frame.getY(), false);
+    neon.addColour (0.48, Colors::accentProc);
+    g.setGradientFill (neon);
+    g.drawRoundedRectangle (frame, 14.0f, 1.4f);
 }
 
 void LiveCutEditor::resized()
 {
     aboutOverlay.setBounds (getLocalBounds());
 
-    auto r = getLocalBounds().reduced (16);
+    const auto width = getWidth();
+    const auto height = getHeight();
+    const int bodyTop = juce::roundToInt (float (height) * 0.385f);
+    bodyArea = {16, bodyTop, width - 32, height - bodyTop - 14};
+    portraitArea = {width / 2 - juce::jmin (width / 2 - 30, 365),
+                    0,
+                    juce::jmin (width - 60, 730),
+                    bodyTop + 28};
 
-    auto header = r.removeFromTop (48);
-    titleArea = header.removeFromLeft (200);
-    helpButton.setBounds (header.removeFromRight (30).reduced (0, 9));
-    header.removeFromRight (6);
-    aboutButton.setBounds (header.removeFromRight (30).reduced (0, 9));
-    header.removeFromRight (8);
-    bypassButton.setBounds (header.removeFromRight (86).reduced (0, 9));
-    header.removeFromRight (10);
-    ledArea = header.removeFromRight (16).withSizeKeepingCentre (14, 14);
-    header.removeFromRight (14);
-    procSelector.setBounds (
-        header.withSizeKeepingCentre (juce::jmin (header.getWidth(), 340), 30));
+    auto inner = bodyArea.reduced (14, 12);
+    const auto headerHeight = juce::jlimit (48, 64, bodyArea.getHeight() / 9);
+    auto header = inner.removeFromTop (headerHeight);
+    titleArea = header.withSizeKeepingCentre (juce::jmin (390, header.getWidth() / 3), header.getHeight());
+    aboutButton.setBounds (header.removeFromRight (38).withSizeKeepingCentre (34, 34));
+    header.removeFromRight (5);
+    helpButton.setBounds (header.removeFromRight (38).withSizeKeepingCentre (34, 34));
+    header.removeFromRight (7);
+    bypassButton.setBounds (header.removeFromRight (94).withSizeKeepingCentre (88, 34));
 
-    r.removeFromTop (12);
-    const auto gap = 12;
-    const auto rowHeight = (r.getHeight() - 2 * gap) / 3;
+    inner.removeFromTop (7);
+    const auto waveHeight = juce::jlimit (136, 190, juce::roundToInt (float (bodyArea.getHeight()) * 0.33f));
+    auto visualRow = inner.removeFromTop (waveHeight);
+    railArea = visualRow.removeFromLeft (116);
+    visualRow.removeFromLeft (8);
+    infoArea = visualRow.removeFromRight (176);
+    visualRow.removeFromRight (8);
+    waveformArea = visualRow;
 
-    auto rowA = r.removeFromTop (rowHeight);
-    programPanel.setBounds (rowA);
+    inner.removeFromTop (8);
+    stepsArea = inner.removeFromTop (juce::jlimit (46, 62, bodyArea.getHeight() / 10));
+    inner.removeFromTop (8);
 
-    r.removeFromTop (gap);
-    auto rowB = r.removeFromTop (rowHeight);
-    rangesPanel.setBounds (rowB.removeFromLeft (juce::roundToInt (rowB.getWidth() * 0.62f)));
-    rowB.removeFromLeft (gap);
-    cutProc11Panel.setBounds (rowB);
-    warpCutPanel.setBounds (rowB);
-    sqPusherPanel.setBounds (rowB);
-
-    r.removeFromTop (gap);
-    auto rowC = r;
-    crusherPanel.setBounds (rowC.removeFromLeft (juce::roundToInt (rowC.getWidth() * 0.52f)));
-    rowC.removeFromLeft (gap);
-    combPanel.setBounds (rowC);
+    auto panels = inner;
+    const int gap = 8;
+    const int usable = panels.getWidth() - gap * 4;
+    const std::array<float, 5> weights {0.18f, 0.20f, 0.22f, 0.23f, 0.17f};
+    juce::Component* panelList[] = {&groovePanel, &playbackPanel, &envelopePanel, &warpPanel, &outputPanel};
+    for (int i = 0; i < 5; ++i)
+    {
+        auto panelWidth = i == 4 ? panels.getWidth() : juce::roundToInt (float (usable) * weights[size_t (i)]);
+        panelList[i]->setBounds (panels.removeFromLeft (panelWidth));
+        if (i < 4)
+            panels.removeFromLeft (gap);
+    }
 }
 
 void LiveCutEditor::setHints()
 {
-    auto hint = [this] (Cell& cell, const juce::String& text)
+    auto add = [this] (Cell& cell, const juce::String& text)
     {
         cell.setHint (text);
         hintedCells.push_back (&cell);
     };
-
-    hint (subdiv, "Number of subdivisions per bar - the rhythmic grid Livecut cuts to. "
-                  "Higher values slice the audio into finer pieces.");
-    hint (seed, "Seed for the random generator. The same seed replays the same sequence "
-                "of cutting decisions.");
-    hint (fade, "Fade in/out applied to every cut, in milliseconds. Longer fades soften "
-                "the clicks at cut boundaries.");
-    hint (minPhrase, "Shortest phrase length, in bars. A new cutting pattern is chosen "
-                     "for every phrase.");
-    hint (maxPhrase, "Longest phrase length, in bars. A new cutting pattern is chosen "
-                     "for every phrase.");
-    hint (duty, "How much of each repeat slot is actually played. Below 100% leaves gaps "
-                "of silence between repeats, like a gate.");
-    hint (fillDuty, "Same as Duty, but applied to fills - the ornament cuts placed "
-                    "towards the end of a phrase.");
-
-    hint (minAmp, "Lower bound for the random loudness applied to each cut.");
-    hint (maxAmp, "Upper bound for the random loudness applied to each cut.");
-    hint (minPan, "Lower bound for the random stereo position of each cut "
-                  "(-100 = left, +100 = right).");
-    hint (maxPan, "Upper bound for the random stereo position of each cut "
-                  "(-100 = left, +100 = right).");
-    hint (minPitch, "Lower bound for the random pitch shift of each cut, in cents "
-                    "(100 cents = 1 semitone).");
-    hint (maxPitch, "Upper bound for the random pitch shift of each cut, in cents "
-                    "(100 cents = 1 semitone).");
-
-    hint (minRepeat, "Fewest times a cut may be repeated within a block.");
-    hint (maxRepeat, "Most times a cut may be repeated within a block.");
-    hint (stutter, "Chance of a stutter - a burst of very fast repeats.");
-    hint (area, "How much of the phrase is open to stutters. Larger values let "
-                "stutters happen earlier in the phrase.");
-
-    hint (straight, "Chance of playing a block straight through, without warped repeats.");
-    hint (regular, "Chance of regular, evenly spaced repeats.");
-    hint (ritard, "Chance that warped repeats slow down (ritard) instead of accelerating.");
-    hint (speed, "Acceleration factor for warped repeats. Lower values give a more "
-                 "extreme speed-up or slow-down.");
-
-    hint (activity, "Density of fills. Higher values trigger Squarepusher-style "
-                    "fill patterns more often.");
-
-    hint (crusherOn, "Enable the bit crusher. Its settings are re-randomised for every cut.");
-    hint (minBits, "Lower bound for the random bit depth per cut. Fewer bits means "
-                   "more distortion.");
-    hint (maxBits, "Upper bound for the random bit depth per cut. Fewer bits means "
-                   "more distortion.");
-    hint (minFreq, "Lower bound for the random sample-rate reduction per cut, as a "
-                   "portion of the full sample rate.");
-    hint (maxFreq, "Upper bound for the random sample-rate reduction per cut, as a "
-                   "portion of the full sample rate.");
-
-    hint (combOn, "Enable the comb filter. Its delay time is re-randomised for every cut.");
-    hint (combType, "FeedFwd mixes the delayed signal in once, giving a gentle phasing. "
-                    "FeedBack recirculates it, giving a sharper metallic resonance.");
-    hint (combFeedback, "Amount of signal recirculated through the comb filter "
-                        "(FeedBack type only).");
-    hint (combMinDelay, "Lower bound for the random comb delay time per cut, in milliseconds.");
-    hint (combMaxDelay, "Upper bound for the random comb delay time per cut, in milliseconds.");
+    add (subdiv, "Number of rhythmic subdivisions per bar. This is the grid used for Warp cuts.");
+    add (seed, "Random seed. Change it to generate a different repeat pattern.");
+    add (minPhrase, "Shortest phrase length in bars before a new Warp pattern is chosen.");
+    add (maxPhrase, "Longest phrase length in bars before a new Warp pattern is chosen.");
+    add (duty, "Length of each repeat as a percentage of its slot.");
+    add (fade, "Fade applied at cut boundaries, in milliseconds.");
+    add (fillDuty, "Playback amount used during fill sections.");
+    add (minAmp, "Lower bound for random level changes per cut.");
+    add (maxAmp, "Upper bound for random level changes per cut.");
+    add (straight, "Chance of playing a block straight through.");
+    add (regular, "Chance of evenly spaced repeat patterns.");
+    add (ritard, "Chance that a Warp pattern slows down.");
+    add (speed, "Acceleration factor for Warp repeats.");
+    add (minPan, "Lower bound for the random stereo position of a cut.");
+    add (maxPan, "Upper bound for the random stereo position of a cut.");
+    add (minPitch, "Lower bound for random pitch shift, in cents.");
+    add (maxPitch, "Upper bound for random pitch shift, in cents.");
 }
 
 void LiveCutEditor::applyHints()
 {
-    const bool on = helpButton.getToggleState();
-
+    const bool enabled = helpButton.getToggleState();
     for (auto* cell : hintedCells)
-        cell->setHintActive (on);
-
-    procSelector.setButtonTooltips (
-        on ? juce::StringArray {"Classic BBCut algorithm: repeats short fragments with "
-                                "occasional stutters, in the style of early jungle edits.",
-                                "Warped cutting: repeat patterns that accelerate or slow "
-                                "down across the block (rolls and ritards).",
-                                "Cut patterns modelled on Squarepusher-style drum fills."}
-           : juce::StringArray {});
-
-    bypassButton.setTooltip (on ? "Pass the input through unprocessed." : "");
-}
-
-void LiveCutEditor::updateProcVisibility()
-{
-    const auto proc =
-        juce::roundToInt (processor.apvts.getRawParameterValue (ParamIDs::cutproc)->load());
-    cutProc11Panel.setVisible (proc == 0);
-    warpCutPanel.setVisible (proc == 1);
-    sqPusherPanel.setVisible (proc == 2);
+        cell->setHintActive (enabled);
+    bypassButton.setTooltip (enabled ? "Pass the input through without slicing." : "");
 }
 
 void LiveCutEditor::timerCallback()
 {
-    updateProcVisibility();
+    processor.copyWaveform (waveform);
+    displayedTempo = processor.getCurrentTempo();
+    hostPlaying = processor.isHostPlaying();
 
-    const auto cuts = processor.getKernel().getCutCount();
-    if (cuts != lastCutCount)
-    {
-        lastCutCount = cuts;
-        ledLevel = 1.f;
-    }
-    else
-    {
-        ledLevel *= 0.82f;
-    }
-    repaint (ledArea.expanded (2));
+    lastCutCount = processor.getKernel().getCutCount();
+    repaint();
 }
