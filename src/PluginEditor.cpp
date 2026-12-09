@@ -37,7 +37,6 @@ void Cell::resized()
 void Cell::setHintActive (bool active)
 {
     auto tip = active ? hint : juce::String();
-    setTooltip (tip);
     applyTooltip (tip);
 }
 
